@@ -2079,10 +2079,19 @@ function askTop(p, artists, n, tag) {
     note: `${fmt(p.a)} to ${fmt(p.b)}${groupNote}` };
 }
 // A song's versions: same lead act, same title once bracketed tags and " - ..." suffixes are cut
+// Duets filed under the other act count as a version of the song too (Will, 2026-12-01: Reba's Because of You
+// with Kelly Clarkson): [title, act the duet is filed under, act whose song it is]
+const VERSION_JOIN = [['Because of You', 'Reba McEntire', 'Kelly Clarkson']];
 function askVersions(n) {
   const m = total(0, END), g = new Map();
+  const tkey = t => t.toLowerCase().replace(/\s*[\(\[].*?[\)\]]/g, '').replace(/\s+-\s+.*$/, '').replace(/[^a-z0-9]+/g, '');
+  const join = new Map(VERSION_JOIN.map(([t, from, to]) => [from.toLowerCase() + '|' + tkey(t), to.toLowerCase()]));
+  // A featured act's own version of the title folds the duet in, as does VERSION_JOIN
+  const leads = new Set([...m.keys()].map(x => aname(artistOf(x)).toLowerCase() + '|' + tkey(song(x))));
   for (const [x, v] of m) {
-    const k = artistOf(x) + '|' + song(x).toLowerCase().replace(/\s*[\(\[].*?[\)\]]/g, '').replace(/\s+-\s+.*$/, '').replace(/[^a-z0-9]+/g, '');
+    const t = tkey(song(x)), lead = aname(artistOf(x)).toLowerCase();
+    const co = coOf(x).map(a => aname(a).toLowerCase()).find(a => leads.has(a + '|' + t));
+    const k = (join.get(lead + '|' + t) || co || lead) + '|' + t;
     const e = g.get(k) || { n: 0, list: [] };
     e.n += v; e.list.push([x, v]); g.set(k, e);
   }
@@ -2093,7 +2102,7 @@ function askVersions(n) {
   const rows = withTies(all.sort((a, b) => b[1] - a[1]), n, r => r[1]);
   const [s0, n0, e0] = rows[0];
   return { title: 'Most plays across versions', lead: `${sLink(s0)} has the most plays of any song across its versions: ${plural(n0, 'play')} over ${new Set(e0.list.map(([x]) => song(x))).size} versions.`,
-    rows: rows.map(([x, v, e]) => ({ pos: rows.findIndex(r => r[1] === v) + 1, cell: songCell(x).replace(/<\/span><\/td>$/, `<span class="vers">${e.list.map(([y, c]) => `<span class="v"><a href="#/song/${y}">${esc(song(y))}</a> · <i>${num(c)}</i></span>`).join('')}</span></span></td>`), val: plural(v, 'play') })),
+    rows: rows.map(([x, v, e]) => ({ pos: rows.findIndex(r => r[1] === v) + 1, cell: songCell(x).replace(/<\/span><\/td>$/, `<span class="vers">${e.list.map(([y, c]) => `<span class="v"><a href="#/song/${y}">${esc(song(y))}</a>${artistOf(y) !== artistOf(x) ? ` (${esc(aname(artistOf(y)))})` : ''} · <i>${num(c)}</i></span>`).join('')}</span></span></td>`), val: plural(v, 'play') })),
     note: 'Remixes, live, acoustic, Idol and other versions of a song by the same act, added up. Only songs with more than one version played are listed, leaving out songs whose only other version was played once.' };
 }
 // Release dates: "YYYY-MM-DD" from Deezer, or a year from Willboard.com's album, never after the first play
